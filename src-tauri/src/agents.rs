@@ -24,6 +24,8 @@ pub enum Phase {
 pub struct AgentState {
     pub request_id: String,
     pub phase: Phase,
+    #[serde(default)]
+    pub mounted: bool,
     pub sequence: u64,
     pub text: String,
     pub error: Option<String>,
@@ -295,6 +297,7 @@ impl Agents {
         let initial = AgentState {
             request_id: request.id.clone(),
             phase: Phase::Starting,
+            mounted: false,
             sequence,
             text: String::new(),
             error: None,
@@ -312,6 +315,7 @@ impl Agents {
             if let Err(error) = run(&app, &task_state, &request, &message, receiver).await {
                 update(&app, &task_state, |state| {
                     state.phase = Phase::Error;
+                    state.mounted = false;
                     state.chatting = false;
                     state.error = Some(error);
                 });
@@ -413,6 +417,7 @@ async fn run(
         let chatting = state.lock().expect("agent state poisoned").chatting;
         match record["type"].as_str() {
             Some("mounted") => {
+                update(app, state, |state| state.mounted = true);
                 send(&mut stdin, json!({"id":"hydrate","type":"get_messages"})).await?
             }
             Some("response") if record["success"] == false => {

@@ -270,27 +270,6 @@ async fn submit_review(
         .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-async fn enqueue_self() -> Result<reviews::ReviewRequest, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .ok_or("Cannot locate Dispatch source")?;
-        reviews::enqueue_with_context(
-            &reviews::root()?,
-            repo,
-            "main",
-            "HEAD",
-            Some(&reviews::ReviewContext {
-                owner: reviews::ReviewOwner::App,
-                ..Default::default()
-            }),
-        )
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
 async fn start_review_agent(
     app: tauri::AppHandle,
     id: String,
@@ -397,7 +376,6 @@ pub fn run() {
             attach_linked_context,
             file_identities,
             submit_review,
-            enqueue_self,
             start_review_agent,
             ask_review_agent,
             list_review_agents,

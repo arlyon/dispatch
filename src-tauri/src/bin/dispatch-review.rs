@@ -4,6 +4,7 @@ use std::{path::Path, time::Duration};
 fn wait_for_feedback(root: &Path, id: &str) -> Result<(), String> {
     reviews::ensure_root(root)?;
     reviews::read_request(root, id)?;
+    let _waiter = reviews::register_waiter(root, id)?;
     eprintln!("Waiting for human feedback: {id}");
     loop {
         if let Some(result) = reviews::result(root, id)? {

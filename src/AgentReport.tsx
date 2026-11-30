@@ -3,6 +3,7 @@ import type { ReviewRequest } from "./types";
 
 export type AgentState = {
 	requestId: string;
+	mounted?: boolean;
 	phase: "starting" | "reviewing" | "complete" | "error";
 	sequence: number;
 	text: string;

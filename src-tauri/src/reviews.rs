@@ -48,6 +48,7 @@ pub struct ReviewSummary {
     pub file_count: usize,
     pub intake_at: u64,
     pub complete: bool,
+    pub waiting: bool,
     #[serde(default)]
     pub skipped: bool,
     #[serde(default)]
@@ -422,6 +423,22 @@ pub fn read_request(root: &Path, id: &str) -> Result<ReviewRequest> {
     Ok(request)
 }
 
+// Waiters share a kernel lock on the immutable request itself. Closing the CLI
+// (including a crash) releases it; no heartbeat, PID file or cleanup is needed.
+pub fn register_waiter(root: &Path, id: &str) -> Result<fs::File> {
+    let file =
+        fs::File::open(directory(root, id)?.join("request.json")).map_err(|e| e.to_string())?;
+    fs2::FileExt::lock_shared(&file).map_err(|e| e.to_string())?;
+    Ok(file)
+}
+
+fn has_waiter(path: &Path) -> bool {
+    fs::File::open(path).is_ok_and(|file| {
+        fs2::FileExt::try_lock_exclusive(&file)
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::WouldBlock)
+    })
+}
+
 pub fn list(root: &Path) -> Result<Vec<ReviewSummary>> {
     ensure_root(root)?;
     let mut entries: Vec<_> = fs::read_dir(root)
@@ -438,7 +455,9 @@ pub fn list(root: &Path) -> Result<Vec<ReviewSummary>> {
     {
         let id = entry.file_name().to_string_lossy().into_owned();
         if let Ok(request) = read_request(root, &id) {
+            let complete = entry.path().join("result.json").exists();
             reviews.push(ReviewSummary {
+                waiting: !complete && has_waiter(&entry.path().join("request.json")),
                 id,
                 title: request.title,
                 checkout_ready: request.source.pr_url.is_none()
@@ -450,7 +469,7 @@ pub fn list(root: &Path) -> Result<Vec<ReviewSummary>> {
                     .and_then(|metadata| metadata.created().or_else(|_| metadata.modified()).ok())
                     .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
                     .map_or(0, |duration| duration.as_millis() as u64),
-                complete: entry.path().join("result.json").exists(),
+                complete,
                 skipped: result(root, &entry.file_name().to_string_lossy())
                     .ok()
                     .flatten()
@@ -791,7 +810,17 @@ mod tests {
         };
         publish(&dir.join("request.json"), &request).unwrap();
         let original = fs::read(dir.join("request.json")).unwrap();
+        let waiting = || list(root.path()).unwrap()[0].waiting;
+        assert!(!waiting());
+        let first = register_waiter(root.path(), &id).unwrap();
+        let second = register_waiter(root.path(), &id).unwrap();
+        drop(first);
+        assert!(waiting());
+        drop(second);
+        assert!(!waiting());
+        let _attached = register_waiter(root.path(), &id).unwrap();
         let skipped = skip(root.path(), &id).unwrap();
+        assert!(!waiting());
         let json = serde_json::to_value(&skipped).unwrap();
         assert_eq!(json["status"], "skipped");
         assert!(json.get("feedback").is_none());

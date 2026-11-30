@@ -20,7 +20,7 @@ mise run setup
 mise run dev
 ```
 
-`mise run build` builds a debug desktop and its `ferropi` / `dispatch-review` companions. On macOS it creates `target/debug/bundle/macos/Dispatch.app`; on Linux it creates an RPM under `target/debug/bundle/rpm/`. The unpackaged Linux executable is `target/debug/dispatch`. Choose **Review Dispatch** to snapshot the build's source checkout from `main` to committed `HEAD` (this source-checkout shortcut is for local development, not installed release builds).
+`mise run build` builds a debug desktop and its `ferropi` / `dispatch-review` companions. On macOS it creates `target/debug/bundle/macos/Dispatch.app`; on Linux it creates an RPM under `target/debug/bundle/rpm/`. The unpackaged Linux executable is `target/debug/dispatch`.
 
 ### Linux and native Wayland
 
@@ -95,7 +95,7 @@ The command stays running until the result is published, then returns it as JSON
 
 For Pi's non-LLM external-command runner, this project includes `.pi/agents/dispatch-feedback.md`. Launch `dispatch-feedback` with this worktree as `cwd`, `async: true`, and a task containing one line `DISPATCH_WAIT={"id":"REVIEW_ID"}`. Optional `directory` selects a custom private queue. This runs `scripts/wait-feedback.cjs` → the CLI, not another Pi/model session. The harness registers the job and wakes the calling agent on exit with stdout and result artifacts.
 
-Required caller flow: **enqueue → register async wait → open the review → yield → consume the completed feedback**. Do not tell the human you are waiting unless a waiter is actually registered. Read the canonical result after notification if the harness truncates a large stdout payload. Closing the GUI is not a substitute for submitting feedback. The GUI polls the queue and does not need a GitHub URL.
+Required caller flow: **enqueue → register async wait → open the review → yield → consume the completed feedback**. Do not tell the human you are waiting unless a waiter is actually registered. Read the canonical result after notification if the harness truncates a large stdout payload. Closing the GUI is not a substitute for submitting feedback. The GUI polls the queue and does not need a GitHub URL. Pending local cards show **Waiting for feedback** while a current-version CLI waiter is attached, and **Mounted** while the reviewer has a live Ferropi mount.
 
 Requests live in the user's local data directory under `dispatch/reviews/<UUID>/request.json`; explicit submission atomically publishes a separate `result.json` with `status: "complete"`. `DISPATCH_REVIEW_DIR` can select the shared queue directory for both processes; on Unix it must be private (0700). Rust validates the v1 shape, review identity, snapshot head and comment file/line boundaries. Completion cannot overwrite an earlier result. This initial slice does not yet publish JSON Schemas or support subsequent feedback rounds on the same request.
 
@@ -121,11 +121,11 @@ Pass `--context /absolute/path/context.json` when enqueuing. Context is validate
 }
 ```
 
-The guide appears at the top of Chat and has a **Review guide & context** shortcut above the diff. Anchored comments appear as **Agent** notes in Chat and the source gutter. They are never pre-filled into the human summary or feedback payload. The 256 KiB optional `context.json` lives beside the immutable request/result, not inside a Pi session. Untrusted guide text is rendered as sanitized Markdown, never executed as script.
+The guide appears as the first agent message in Chat. Anchored comments appear as **Agent** notes in Chat and the source gutter. They are never pre-filled into the human summary or feedback payload. The 256 KiB optional `context.json` lives beside the immutable request/result, not inside a Pi session. Untrusted guide text is rendered as sanitized Markdown, never executed as script.
 
 ### Reviewer ownership and recovery
 
-The desktop launches `ferropi mount`, not Pi directly. Builds made through mise include Ferropi beside the desktop executable. Set `FERROPI_BIN` to an absolute executable path to override that companion, and `PI_BINARY` to the Pi executable when it is not on the desktop process's PATH. **Review Dispatch** creates an app-owned review and starts its reviewer automatically. CLI callers default to caller-owned: no reviewer is started until **Start Pi reviewer** is clicked. Opt-in persists for that review. An enabled reviewer uses `reviews/<UUID>/agent.jsonl`; reopening a successful report hydrates native Pi history rather than running it again. **Retry Pi review · same session** restarts failed attempts without deleting history. Session identity is still per request UUID; stable PR identity across separate enqueues/revisions is unfinished.
+The desktop launches `ferropi mount`, not Pi directly. Builds made through mise include Ferropi beside the desktop executable. Set `FERROPI_BIN` to an absolute executable path to override that companion, and `PI_BINARY` to the Pi executable when it is not on the desktop process's PATH. CLI callers default to caller-owned: no reviewer is started until **Start Pi reviewer** is clicked. Opt-in persists for that review. An enabled reviewer uses `reviews/<UUID>/agent.jsonl`; reopening a successful report hydrates native Pi history rather than running it again. **Retry Pi review · same session** restarts failed attempts without deleting history. Session identity is still per request UUID; stable PR identity across separate enqueues/revisions is unfinished.
 
 The first reviewer receives only supplied source snapshots, with a 96 KB source-text budget. Binary/unavailable entries, lockfiles and unsupported file types are omitted and the scope is visible in Chat. Pi tools, MCP, extensions, skills, prompt templates and context-file discovery are disabled; the model cannot read other files, run tests, edit code or publish anything. Its report is static analysis, not verified test results.
 
@@ -219,7 +219,7 @@ This is a comparison against the mockup behavior notes and recorded requirements
 
 ## Pinned Linear / Confluence context
 
-In Chat, expand **Linear / Confluence context**, paste one Linear issue URL and/or
+Above the diff, expand **Linear / Confluence context**, paste one Linear issue URL and/or
 one Confluence Cloud canonical page URL, then **Fetch & attach context**. Submit
 both URLs together: each review accepts exactly one immutable batch. Nothing
 starts a model automatically. Attach before **Start review** or **Quiz me**;

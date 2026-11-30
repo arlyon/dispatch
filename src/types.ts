@@ -31,6 +31,7 @@ export type ReviewSummary = {
 	fileCount: number;
 	intakeAt?: number;
 	checkoutReady?: boolean;
+	waiting?: boolean;
 	complete: boolean;
 	skipped?: boolean;
 };

@@ -2,6 +2,8 @@
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const {spawn}=require('node:child_process'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const request=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));request.files=['src/App.tsx','src/Diff.tsx','src/types.ts','src/AgentReport.tsx'].map(path=>request.files.find(f=>f.path===path)).filter(Boolean);
+const folder='docs/plans/newrelic-observability';
+for(const name of ['plan.md','checks.md'])request.files.push({...request.files[0],path:`${folder}/${name}`});
 (async()=>{
  const server=spawn('pnpm',['exec','vite','--host','127.0.0.1','--port','14729','--strictPort'],{cwd:path.resolve(__dirname,'..'),stdio:'ignore'});let browser;
  try{
@@ -20,7 +22,7 @@ const request=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));request.files=
     if(['desktop_ready','desktop_checkpoint','desktop_checkpoint_failed','desktop_hide','desktop_quit'].includes(command))return;
     if(command==='pr_dispositions')return [];
     if(command==='github_source'){if(window.__pauseSources)await new Promise(resolve=>(window.__sourceWaiters??=[]).push(resolve));return structuredClone(window.__source);}
-    if(command==='list_reviews'){const entries=reviews.map((r,i)=>({id:r.id,title:r.title,source:r.source,fileCount:r.files.length,complete:r.id==="archive"||Boolean(results[r.id]),intakeAt:i+1}));if(window.__holdQueue){window.__holdQueue=false;window.__heldQueuePending=true;await new Promise(resolve=>window.__releaseHeldQueue=resolve);}return entries;}
+    if(command==='list_reviews'){const entries=reviews.map((r,i)=>({id:r.id,title:r.title,source:r.source,fileCount:r.files.length,waiting:r.id===request.id,complete:r.id==="archive"||Boolean(results[r.id]),intakeAt:i+1}));if(window.__holdQueue){window.__holdQueue=false;window.__heldQueuePending=true;await new Promise(resolve=>window.__releaseHeldQueue=resolve);}return entries;}
     if(command==='open_review')return reviews.find(r=>r.id===args.id);
     if(command==='review_context'){if(window.__contextDelay)await new Promise(resolve=>setTimeout(resolve,window.__contextDelay));return {owner:'caller',reviewerEnabled:false,guide:'Own-source fixture',comments:[]};}
     if(command==='review_result')return results[args.id]||null;
@@ -62,22 +64,30 @@ const request=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));request.files=
   await page.getByRole('textbox',{name:'Search reviews'}).fill('');
   const local=page.locator(`[data-card-key="${request.id}"]`),archive=page.locator('[data-card-key="archive"]');
   await page.locator('.archive-section:not(.hidden-pr-section) > summary').click();
-  assert.equal(await local.locator('.pr-expand-toggle').getAttribute('aria-expanded'),'true');
+  assert.equal(await page.locator('.request-activity').innerText(),'Waiting for feedback');
+  assert.equal(await page.getByRole('button',{name:'Review Dispatch'}).count(),0);
+  assert.equal(await page.locator('.review-info-strip,.pr-content-card,.conversation .linked-context').count(),0);
+  await page.locator('.opening-message').getByText('Own-source fixture').waitFor();
+  assert.equal(await local.locator('.pr-summary').getAttribute('aria-expanded'),'true');
   await archive.locator('.pr-summary').click();
   await page.waitForFunction(()=>document.querySelector('[data-card-key="archive"]').classList.contains('is-current'));
-  assert.equal(await local.locator('.pr-expand-toggle').getAttribute('aria-expanded'),'false');
   assert.equal(await local.locator('.pr-file-accordion').count(),0);
-  assert.equal(await archive.locator('.pr-expand-toggle').getAttribute('aria-expanded'),'true');
+  await archive.locator('.pr-file-accordion').waitFor();
   await local.locator('.pr-summary').click();
   await page.waitForFunction(id=>document.querySelector(`[data-card-key="${id}"]`).classList.contains('is-current'),request.id);
-  assert.equal(await archive.locator('.pr-expand-toggle').getAttribute('aria-expanded'),'false');
   assert.equal(await archive.locator('.pr-file-accordion').count(),0);
-  assert.equal(await local.locator('.pr-expand-toggle').getAttribute('aria-expanded'),'true');
-  await local.locator('.pr-expand-toggle').click();
-  assert.equal(await local.locator('.pr-expand-toggle').getAttribute('aria-expanded'),'false');
-  await local.locator('.pr-expand-toggle').click();
-  assert.equal(await local.locator('.pr-expand-toggle').getAttribute('aria-expanded'),'true');
+  await local.locator('.pr-summary').click();
+  await local.locator('.pr-file-accordion').waitFor();
+  assert.equal(await page.locator('.pr-expand-toggle').count(),0);
+  assert.equal(await page.locator('.cm-line').first().evaluate(el=>getComputedStyle(el).lineHeight),'18px');
+  const jump=local.getByRole('button',{name:folder,exact:true}),toggle=()=>local.getByRole('button',{name:`Collapse ${folder}`,exact:true}),check=local.getByRole('checkbox',{name:`Mark ${folder} reviewed`,exact:true});
+  await jump.click();await local.locator('.selected-file').filter({hasText:'plan.md'}).waitFor();
+  await toggle().click();assert.equal(await local.getByText('checks.md',{exact:true}).count(),0);
+  await local.getByRole('button',{name:`Expand ${folder}`,exact:true}).click();await check.click();
+  assert.equal(await check.getAttribute('aria-checked'),'true');assert.equal(await local.getByText('checks.md',{exact:true}).count(),0);
+  await local.getByRole('button',{name:`Expand ${folder}`,exact:true}).click();
+  for(const name of ['plan.md','checks.md'])assert.equal(await local.getByRole('checkbox',{name:`Mark ${folder}/${name} reviewed`,exact:true}).getAttribute('aria-checked'),'true');
   assert.deepEqual(errors,[]);
-  console.log('PASS real Inbox DOM: card navigation guards; selecting another card collapses the previous cached card; selected files still toggle');
+  console.log('PASS real Inbox DOM: card navigation guards; selecting another card collapses the previous cached card; only the selected card shows files');
  }finally{await browser?.close();server.kill();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
