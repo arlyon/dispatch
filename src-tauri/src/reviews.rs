@@ -230,6 +230,23 @@ pub fn enqueue_with_context(
     head: &str,
     context: Option<&ReviewContext>,
 ) -> Result<ReviewRequest> {
+    enqueue_named(root, repo, base, head, context, None)
+}
+
+pub fn enqueue_named(
+    root: &Path,
+    repo: &Path,
+    base: &str,
+    head: &str,
+    context: Option<&ReviewContext>,
+    title: Option<&str>,
+) -> Result<ReviewRequest> {
+    let title = title.map(str::trim);
+    if title.is_some_and(|value| {
+        value.is_empty() || value.len() > 160 || value.chars().any(char::is_control)
+    }) {
+        return Err("Review title must be a single line of 1–160 bytes".into());
+    }
     ensure_root(root)?;
     let repo = repo.canonicalize().map_err(|e| e.to_string())?;
     let base_sha = revision(&repo, base)?;
@@ -302,7 +319,9 @@ pub fn enqueue_with_context(
     let request = ReviewRequest {
         version: 1,
         id: Uuid::new_v4().to_string(),
-        title: format!("{base} → {head}"),
+        title: title
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("{base} → {head}")),
         source: Source {
             repo,
             base: base_sha,

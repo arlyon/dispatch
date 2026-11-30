@@ -78,7 +78,7 @@ mise exec -- cargo build -p dispatch --bin dispatch-review
 Queue any local committed range and optionally wait for human feedback:
 
 ```sh
-mise exec -- target/debug/dispatch-review /absolute/path/to/repository main HEAD --wait
+mise exec -- target/debug/dispatch-review /absolute/path/to/repository main HEAD --title "Review the inbox changes" --wait
 ```
 
 The CLI prints its review ID to stderr, and the completed result JSON (including the final summary) to stdout. Without `--wait`, it prints the immutable request JSON and exits.

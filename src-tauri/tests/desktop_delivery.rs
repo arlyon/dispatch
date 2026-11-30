@@ -145,7 +145,7 @@ fn bg_can_wait_without_implicitly_completing_the_review() {
     let queue = queue();
     let (receive, task) = desktop(queue.path());
     let mut child = command(repo.path(), queue.path())
-        .args(["--bg", "--wait"])
+        .args(["--bg", "--wait", "--title", "Named review snapshot"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -157,6 +157,7 @@ fn bg_can_wait_without_implicitly_completing_the_review() {
     let folder = queue.path().join(id);
     let request: Value =
         serde_json::from_slice(&fs::read(folder.join("request.json")).unwrap()).unwrap();
+    assert_eq!(request["title"], "Named review snapshot");
     assert!(child.try_wait().unwrap().is_none());
     assert!(!folder.join("result.json").exists());
     let result = json!({"version":1,"requestId":id,"status":"complete","feedback":{

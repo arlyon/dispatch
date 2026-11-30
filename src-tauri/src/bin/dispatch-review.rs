@@ -28,17 +28,26 @@ fn run() -> Result<(), String> {
     }
     if args.len() < 3 {
         return Err(
-            "Usage: dispatch-review REPOSITORY BASE HEAD [--context FILE] [--wait] [--bg]".into(),
+            "Usage: dispatch-review REPOSITORY BASE HEAD [--title NAME] [--context FILE] [--wait] [--bg]".into(),
         );
     }
     let mut wait = false;
     let mut background = false;
     let mut context = None;
+    let mut title = None;
     let mut flags = args[3..].iter();
     while let Some(flag) = flags.next() {
         match flag.as_str() {
             "--wait" if !wait => wait = true,
             "--bg" if !background => background = true,
+            "--title" if title.is_none() => {
+                title = Some(
+                    flags
+                        .next()
+                        .ok_or("--title requires a short review name")?
+                        .as_str(),
+                );
+            }
             "--context" if context.is_none() => {
                 let path = flags.next().ok_or("--context requires a JSON file")?;
                 let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
@@ -54,12 +63,13 @@ fn run() -> Result<(), String> {
         }
     }
     let root = reviews::root()?;
-    let request = reviews::enqueue_with_context(
+    let request = reviews::enqueue_named(
         &root,
         Path::new(&args[0]),
         &args[1],
         &args[2],
         context.as_ref(),
+        title,
     )?;
     eprintln!("Queued {} in {}", request.id, root.display());
     if let Err(error) = dispatch_lib::desktop::deliver(&request.id, background) {
