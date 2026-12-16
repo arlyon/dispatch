@@ -1,17 +1,11 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import type { AgentState } from "../AgentReport";
-import type { CaptureProgress, GitHubSource, ReviewFile, ReviewRequest, ReviewSummary } from "../types";
+import type { CaptureProgress, GitHubSource, ReviewRequest, ReviewSummary } from "../types";
 import Icon from "./Icon";
-import { fileName, fileStats, repositoryName } from "./review-ui";
+import { fileName, fileStats, repositoryName, tree, treeOrder, type Directory } from "./review-ui";
 import { suppressesPR, type PRDisposition, type DismissAction } from "../pr-dispositions";
 import "./pr-actions.css";
 
-type Directory = { name:string; path:string; directories:Map<string,Directory>; files:ReviewFile[] };
-function tree(files:ReviewFile[]) {
-  const root:Directory={name:"",path:"",directories:new Map(),files:[]};
-  for(const file of files){let parent=root;for(const part of file.path.split("/").slice(0,-1)){if(!parent.directories.has(part))parent.directories.set(part,{name:part,path:parent.path?`${parent.path}/${part}`:part,directories:new Map(),files:[]});parent=parent.directories.get(part)!;}parent.files.push(file);}
-  return root;
-}
 export default function InboxPanel(props:{
   onTrash:(id:string)=>void;
   dispositions:PRDisposition[];dismissing:ReadonlySet<string>;onDismiss:(url:string,action:DismissAction,id?:string)=>void;onRestore:(url:string)=>void;
@@ -131,7 +125,7 @@ export default function InboxPanel(props:{
       const setOpen=(value:boolean)=>setCollapsed(all=>({...all,[key()]:!value}));
       const files=()=>props.request!.files.filter(file=>file.path.startsWith(folder.path+"/"));
       const checked=()=>files().every(file=>props.readPaths.has(file.path));
-      const jump=()=>{const first=files().find(file=>file.path.toLowerCase().includes(props.filter.toLowerCase()));if(first)props.onSelectFile(first.path);};
+      const jump=()=>{const first=treeOrder(folder)[0];if(first)props.onSelectFile(first.path);};
       return <><div class="tree-folder" style={{"padding-left":`${6+p.depth*12}px`}}>
         <button aria-label={`${open()?"Collapse":"Expand"} ${folder.path}`} aria-expanded={open()} onClick={()=>transition(()=>setOpen(!open()))}><Icon name="chevron" class={open()?"chevron expanded":"chevron"}/></button>
         <button class="tree-review-toggle folder-review" role="checkbox" aria-label={`Mark ${folder.path} reviewed`} aria-checked={checked()?true:files().some(file=>props.readPaths.has(file.path))?"mixed":false} disabled={p.review.complete||!props.readReady} onClick={()=>transition(()=>{const read=!checked();props.onReadFolder(files().map(file=>file.path),read);if(read)setOpen(false);})}><Icon name={checked()?"check":"folder"}/></button>

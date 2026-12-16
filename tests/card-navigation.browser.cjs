@@ -2,6 +2,7 @@
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const {spawn}=require('node:child_process'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const request=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));request.files=['src/App.tsx','src/Diff.tsx','src/types.ts','src/AgentReport.tsx'].map(path=>request.files.find(f=>f.path===path)).filter(Boolean);
+request.files.unshift({...request.files[0],path:'README.md',before:'same\nchoose red today\n\nb\n',after:'same\nchoose blue today\n\nd\n',status:'M'});
 const folder='docs/plans/newrelic-observability';
 for(const name of ['plan.md','checks.md'])request.files.push({...request.files[0],path:`${folder}/${name}`});
 (async()=>{
@@ -80,6 +81,26 @@ for(const name of ['plan.md','checks.md'])request.files.push({...request.files[0
   await local.locator('.pr-file-accordion').waitFor();
   assert.equal(await page.locator('.pr-expand-toggle').count(),0);
   assert.equal(await page.locator('.cm-line').first().evaluate(el=>getComputedStyle(el).lineHeight),'18px');
+  const paths=await local.locator('.tree-file').evaluateAll(nodes=>nodes.map(node=>node.title));
+  assert.equal(paths.at(-1),'README.md');
+  assert.deepEqual(await page.locator('.diff-layout').evaluateAll(nodes=>nodes.map(node=>node.dataset.filePath)),paths);
+  const last=page.locator('[data-file-path="README.md"]');
+  assert.equal(await last.locator('.stats .plus').innerText(),'+2');
+  assert.equal(await last.locator('.stats .minus').innerText(),'−2');
+  await local.locator('.tree-file[title="README.md"]').click();
+  await page.waitForFunction(()=>{
+    const workspace=document.querySelector('.workspace');
+    const heading=document.querySelector('[data-file-path="README.md"] .file-header');
+    return !workspace.hasAttribute('data-comment-navigation') && Math.abs(heading.getBoundingClientRect().top-workspace.getBoundingClientRect().top)<4;
+  },null,{timeout:6500});
+  const starts=await last.evaluate(panel=>['.cm-line:not(.cm-changedLine)', '.cm-line.cm-changedLine', '.cm-deletedLine'].map(selector=>{
+    const range=document.createRange();
+    range.selectNodeContents(panel.querySelector(selector));
+    return range.getBoundingClientRect().left;
+  }));
+  assert.deepEqual(starts,[starts[0],starts[0],starts[0]],'Context, additions and deletions align');
+  assert.equal(await last.locator('.cm-deletedText').first().textContent(),'red');
+  assert.equal(await last.locator('.cm-changedText').first().textContent(),'blue');
   const jump=local.getByRole('button',{name:folder,exact:true}),toggle=()=>local.getByRole('button',{name:`Collapse ${folder}`,exact:true}),check=local.getByRole('checkbox',{name:`Mark ${folder} reviewed`,exact:true});
   await jump.click();await local.locator('.selected-file').filter({hasText:'plan.md'}).waitFor();
   await toggle().click();assert.equal(await local.getByText('checks.md',{exact:true}).count(),0);

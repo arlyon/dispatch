@@ -46,7 +46,7 @@ const colors = syntaxHighlighting(HighlightStyle.define([
 ]));
 const theme=EditorView.theme({
   "&":{backgroundColor:"var(--bg)",color:"var(--text)",fontSize:"var(--code-font-size)"},
-  ".cm-content":{padding:"8px 0",caretColor:"var(--accent)"}, ".cm-line":{padding:"0 12px"},
+  ".cm-content":{padding:"8px 0",caretColor:"var(--accent)"}, ".cm-line, .cm-deletedChunk":{padding:"0 12px"},
   ".cm-scroller":{fontFamily:"var(--mono)",lineHeight:"var(--code-line-height)",overflowX:"auto"},
   ".cm-gutters":{backgroundColor:"var(--bg)",color:"var(--subtle)",border:"none"},
   ".cm-lineNumbers .cm-gutterElement":{minWidth:"38px",paddingRight:"10px"},
