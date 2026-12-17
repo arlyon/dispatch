@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.8](https://github.com/arlyon/dispatch/compare/v0.1.7...v0.1.8) - 2026-12-17
+
+### Fixed
+
+- sign release RPMs with the Dispatch OpenPGP key before Tauri signing
+
 ## [0.1.7](https://github.com/arlyon/dispatch/compare/v0.1.6...v0.1.7) - 2026-12-17
 
 ### Fixed
