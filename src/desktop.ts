@@ -17,10 +17,12 @@ export type Checkpoint = { version: 1; revision: number; hasFeedback: boolean; d
 export type Bootstrap = { checkpoint: Checkpoint | null; review: string | null };
 const object = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
 const anchor = (value: unknown): value is CommentAnchor => object(value) && typeof value.path === "string" &&
+  (value.commit === undefined || typeof value.commit === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value.commit)) &&
   (value.side === "old" || value.side === "new") && typeof value.line === "number" && Number.isInteger(value.line) && value.line > 0 &&
   (value.endLine === undefined || typeof value.endLine === "number" && Number.isInteger(value.endLine) && value.endLine >= value.line);
-const comment = (value: unknown) => object(value) && typeof value.body === "string" && anchor(value);
+const comment = (value: unknown) => object(value) && typeof value.body === "string" && (value.display===undefined||anchor(value.display)) && anchor(value);
 const draft = (value: unknown) => object(value) && Array.isArray(value.comments) && value.comments.every(comment) &&
+  (value.reviewedCommits===undefined||Array.isArray(value.reviewedCommits)&&value.reviewedCommits.every(sha=>typeof sha==='string'&&/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha))) &&
   typeof value.summary === "string" && (value.agentQuestion === undefined || typeof value.agentQuestion === "string") && object(value.pending) && Object.values(value.pending).every(item => comment(item) &&
     object(item) && (item.editingIndex === undefined || typeof item.editingIndex === "number" && Number.isInteger(item.editingIndex) && item.editingIndex >= 0)) &&
   object(value.threadStates) && Object.values(value.threadStates).every(state => ["open", "resolved", "dismissed"].includes(String(state)));

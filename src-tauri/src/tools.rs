@@ -121,7 +121,7 @@ fn discover(home: &Path, inherited: &OsStr) -> Environment {
     let mise = find("mise", &search);
     let mut bins = Vec::new();
     let mut pi = None;
-    for name in ["node", "pi", "gh", "git", "ferropi"] {
+    for name in ["node", "pi", "gh", "git", "git-spice", "ferropi"] {
         let resolved = find(name, &original)
             .or_else(|| {
                 mise.as_ref()

@@ -1,0 +1,31 @@
+.pr-content-card { container-type:inline-size }
+.pr-content-card .disclosure-preview { font-size:12px; font-variant-numeric:tabular-nums }
+.pr-content-card .change-details { display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,1fr);gap:14px 24px;padding:14px 16px 10px }
+.change-details .change-meta dl { margin:3px 0 12px;font-size:12px;gap:11px 6px }
+.change-meta,.change-stats { min-width:0 }
+.change-meta .revision,.progress-title,.progress-labels,.active-change-filter { display:flex;align-items:baseline;justify-content:space-between;gap:8px }
+.change-meta code,.change-stats small,.revision-details,.change-signals,.progress-title span { color:var(--muted) }
+.change-meta .changed-snapshot { color:var(--amber) }
+.revision-details summary { cursor:pointer }
+.revision-details dd { user-select:all }
+.issue-list,.change-signals { display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center }
+.change-details button,.active-change-filter button { color:inherit;font:inherit;background:none;border:0;border-radius:4px;padding:3px 5px }
+.change-details button:hover,.change-details button[aria-pressed=true]:not(.count-total),.active-change-filter button:hover { background:var(--surface);color:var(--accent) }
+.change-details button:focus-visible,.active-change-filter button:focus-visible { outline:2px solid var(--accent);outline-offset:-2px }
+.issue-list button,.active-change-filter button { color:var(--accent);padding:0 }
+.change-stats { font-variant-numeric:tabular-nums }
+.change-stats .count-row { width:100%;display:grid;grid-template-columns:minmax(104px,1fr) 56px 64px 58px;text-align:right;align-items:center;min-height:25px }
+.count-row>:first-child { text-align:left }
+.count-row>:nth-child(2),.progress-labels { color:var(--muted) }
+.count-row b { font:12px var(--mono) }
+.change-stats .count-total { border-bottom:1px solid var(--border);border-radius:0;padding-bottom:7px;margin-bottom:4px }
+.progress-title { padding:10px 5px 6px }
+.line-progress { display:flex;margin:0 5px;border-radius:4px;overflow:hidden }
+.line-progress button { padding:0;border-radius:0;height:8px;background:var(--green) }
+.line-progress button+button { flex:1;background:var(--border) }
+.change-details .line-progress button:is(:hover,[aria-pressed=true]) { background:var(--accent) }
+.change-stats small { display:block;padding:3px 5px;font-size:11px }
+.change-signals { grid-column:1/-1;border-top:1px solid var(--border);padding-top:8px }
+.change-signals:empty { display:none }
+.active-change-filter { font-size:12px;color:var(--muted);margin:8px 0 }
+@container (max-width:600px){.pr-content-card .change-details{grid-template-columns:minmax(0,1fr);padding:12px}.change-stats .count-row{grid-template-columns:minmax(0,1fr) 47px 58px 54px}.change-meta .revision{flex-wrap:wrap}}

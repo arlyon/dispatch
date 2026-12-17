@@ -10,6 +10,9 @@ export type Source = {
 	headRef: string;
 	prUrl?: string;
 };
+export type StackMember = { source: Source; commits: {head:string; subject:string}[]; number: number | null; reviewId: string | null };
+export type StackRange = { branch:string; base:string; head:string; reviewId?:string|null };
+export type ReviewStack = { position: number; members: StackMember[] };
 export type ReviewFile = {
 	path: string;
 	status: string;
@@ -42,15 +45,9 @@ export type ReviewResult = {
 };
 export type CommentPlacement = "auto" | "inline" | "beside";
 export type PendingComment = CommentAnchor & { body: string; editingIndex?:number };
-export type ReviewDraft = { comments: Comment[]; summary: string; pending: Record<string, PendingComment>; threadStates: Record<string, ThreadStatus>; agentQuestion?:string };
-export type CommentAnchor = { path: string; line: number; endLine?: number; side: "old" | "new" };
+export type ReviewDraft = { reviewedCommits?:string[]; comments: (Comment & {display?:CommentAnchor})[]; summary: string; pending: Record<string, PendingComment>; threadStates: Record<string, ThreadStatus>; agentQuestion?:string };
+export type CommentAnchor = { commit?:string; path: string; line: number; endLine?: number; side: "old" | "new" };
 export type ThreadStatus = "open" | "resolved" | "dismissed";
 export type ThreadUpdate = CommentAnchor & { state: ThreadStatus };
-export type Comment = {
-	path: string;
-	side: "old" | "new";
-	line: number;
-	endLine?: number;
-	body: string;
-};
+export type Comment = CommentAnchor & { body: string };
 export type QuizRunSummary = { id:string;requestId:string;head:string;passed:number;failed:number;unassessed:number;endedEarly:boolean };

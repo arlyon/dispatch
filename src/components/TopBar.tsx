@@ -4,7 +4,7 @@ import Icon from "./Icon";
 import Updates from "./Updates";
 import { repositoryName } from "./review-ui";
 import "./toolbar.css";
-export default function TopBar(props:{updatesBlocked:boolean;placement:CommentPlacement;onPlacement:(placement:CommentPlacement)=>void;canBeside:boolean;stackDepth:number;onStackDepth:(depth:number)=>void;wide:boolean;request?:ReviewRequest;inboxVisible:boolean;chatVisible:boolean;complete:boolean;busy:boolean;submitting:boolean;commentCount:number;hasSummary:boolean;onInbox:()=>void;onChat:()=>void;onSubmit:()=>void}) {
+export default function TopBar(props:{updatesBlocked:boolean;placement:CommentPlacement;onPlacement:(placement:CommentPlacement)=>void;canBeside:boolean;stackDepth:number;onStackDepth:(depth:number)=>void;wide:boolean;request?:ReviewRequest;inboxVisible:boolean;chatVisible:boolean;complete:boolean;busy:boolean;submitting:boolean;commentCount:number;hasSummary:boolean;onInbox:()=>void;onChat:()=>void;saveLabel?:string;onSubmit:()=>void}) {
   const nativeMac="__TAURI_INTERNALS__" in window&&/Mac/.test(navigator.platform);
   let options!:HTMLDetailsElement;
   const [expanded,setExpanded]=createSignal(false);
@@ -27,7 +27,7 @@ export default function TopBar(props:{updatesBlocked:boolean;placement:CommentPl
           <Show when={props.wide}><div class="view-option-row"><span>Stack depth</span><div class="view-segments view-depth" role="group" aria-label="Peek stack"><For each={[1,2,3,4,5]}>{depth=><button type="button" aria-label={`${depth} ${depth===1?"card":"cards"}`} aria-pressed={props.stackDepth===depth} onClick={()=>props.onStackDepth(depth)}>{depth}</button>}</For></div></div></Show>
         </div>
       </details></Show>
-      <Show when={props.complete} fallback={<button class="primary-action" disabled={!props.request||props.busy} onClick={props.onSubmit} aria-keyshortcuts="Meta+S Control+S" title="⌘S / Ctrl-S: submit local feedback to the requesting agent; never publishes to GitHub">{props.submitting?"Submitting…":props.commentCount||props.hasSummary?`Submit feedback${props.commentCount?` · ${props.commentCount}`:""}`:"Finish review"}</button>}><span class="completed-pill"><Icon name="check"/>Review complete</span></Show>
+      <Show when={props.complete} fallback={<button class="primary-action" disabled={!props.request||props.busy} onClick={props.onSubmit} aria-keyshortcuts="Meta+S Control+S" title={props.saveLabel?"⌘S / Ctrl-S: mark selected commits reviewed and submit completed requests":"⌘S / Ctrl-S: submit local feedback to the requesting agent; never publishes to GitHub"}>{props.submitting?"Saving…":props.saveLabel?props.saveLabel:props.commentCount||props.hasSummary?`Submit feedback${props.commentCount?` · ${props.commentCount}`:""}`:"Finish review"}</button>}><span class="completed-pill"><Icon name="check"/>Review complete</span></Show>
       <Show when={props.request}><button class="iconbtn" aria-label="Toggle Chat" aria-expanded={props.chatVisible} onClick={props.onChat}><Icon name="right"/></button></Show>
     </div>
   </header>;
