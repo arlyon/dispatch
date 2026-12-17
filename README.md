@@ -191,7 +191,9 @@ Packaged RPM, AppImage and macOS app builds use Tauri's official updater. Dispat
 
 The updater public key is embedded in the app; the separate private key and password are restricted to trusted signing/release jobs. Signatures bind the artifact to its announced version, preventing a changed manifest from replaying an older signed payload. Checks time out at 45 seconds; downloads at five minutes and 256 MiB. Private keys never enter the package or update feed. Existing releases without an updater need one manual installation of an updater-enabled version first.
 
-Release builds publish version-bound signatures for RPM, AppImage and the signed/notarized macOS app archive, plus `latest.json` and checksums. Ordinary PR builds remain secret-free. Tests exercise real Tauri signature verification and reject altered payloads/version mismatches; `tests/updates.browser.cjs <own-source-request.json>` checks the production update control with mocked IPC, not a live package installation.
+RPM users: before the first native update on a system enforcing RPM signatures, download `dispatch-rpm.asc` from the release. Check `gpg --show-keys --fingerprint dispatch-rpm.asc` against **3971 83A5 BFB1 BDC0 4AD4 445E 84A6 976B 325B 22AB** (Dispatch RPM Releases). Only if it matches, run `sudo rpmkeys --import dispatch-rpm.asc` once. This grants system-wide RPM trust to that key. No DNF repository is needed.
+
+Production uses `RPM_SIGNING_PRIVATE_KEY` and `RPM_SIGNING_PASSPHRASE` to sign the RPM and verifies it against `src-tauri/dispatch-rpm.asc` before Tauri signs the final bytes. Release builds publish version-bound signatures for RPM, AppImage and the signed/notarized macOS app archive, plus `latest.json` and checksums. Ordinary PR builds remain secret-free. Tests exercise real Tauri signature verification and reject altered payloads/version mismatches; `tests/updates.browser.cjs <own-source-request.json>` checks the production update control with mocked IPC, not a live package installation.
 
 ## Next milestones
 

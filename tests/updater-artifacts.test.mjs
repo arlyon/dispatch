@@ -40,7 +40,11 @@ test("trusted updater signing is absent from ordinary CI and publication include
   const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
   assert.ok(!ci.split("\n  verify-signing:")[0].includes("secrets.TAURI_SIGNING"));
   const release = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
-  assert.ok(release.includes("scripts/updater-artifacts.mjs installers"));
+  assert.ok(!ci.includes("secrets.RPM_SIGNING"));
+  const native = release.indexOf("bash scripts/sign-rpm.sh src-tauri/dispatch-rpm.asc");
+  const updater = release.indexOf("scripts/updater-artifacts.mjs installers");
+  assert.ok(native >= 0 && native < updater && updater < release.indexOf("sha256sum --"));
+  assert.ok(release.includes("-name 'dispatch-rpm.asc'"));
   assert.ok(release.includes("-name 'latest.json'"));
   assert.ok(release.includes("-name '*.sig'"));
   assert.ok(!release.includes("deploy-pages"));
