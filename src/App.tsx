@@ -17,7 +17,8 @@ import GutterLayout from "./components/GutterLayout";
 import type { DiffHandle } from "./Diff";
 import { groupComments, type Thread } from "./components/SourceThread";
 import type { PRDisposition, DismissAction } from "./pr-dispositions";
-import { feedbackTarget, type DiffMode } from "./components/review-ui";
+import { revealFile } from "./commentNavigation";
+import { feedbackTarget, tree, treeOrder, type DiffMode } from "./components/review-ui";
 import Icon from "./components/Icon";
 import "./App.css";
 import "./components/refinement.css";
@@ -97,7 +98,7 @@ export default function App(){
     return job;
   }
   const navigation=new Map<string,Navigation>();
-  const elements=new Map<string,HTMLElement>();
+  const orderedFiles=createMemo(()=>treeOrder(tree(request()?.files ?? [])));
   const editorHandles=new Map<string,DiffHandle>();
   const [handleRevision,setHandleRevision]=createSignal(0);
   let workspace!:HTMLElement;
@@ -183,8 +184,8 @@ export default function App(){
       if(previousReview?.source.prUrl&&previousReview.source.prUrl===review.source.prUrl&&previousReview.source.head!==review.source.head&&draftHasFeedback(drafts()[previousReview.id])){
         setError("New branch files are ready. Submit or explicitly discard your notes on this PR before opening them. Your notes remain on their original code.");return;
       }
-      remember();elements.clear();editorHandles.clear();setHandleRevision(value=>value+1);const previous=navigation.get(id);
-      animateInbox(()=>batch(()=>{setNotice("");setRequest(review);setStored(result);setContext(context);setIdentities(fingerprints.get(id)||{});setPath(previous?.path||review.files[0]?.path||"");setFilter(previous?.filter||"");setMode(previous?.mode||"unified");setAnchor(result?undefined:previous?.anchor);setJump(undefined);setError("");}));
+      remember();editorHandles.clear();setHandleRevision(value=>value+1);const previous=navigation.get(id);
+      animateInbox(()=>batch(()=>{setNotice("");setRequest(review);setStored(result);setContext(context);setIdentities(fingerprints.get(id)||{});setPath(previous?.path||orderedFiles()[0]?.path||"");setFilter(previous?.filter||"");setMode(previous?.mode||"unified");setAnchor(result?undefined:previous?.anchor);setJump(undefined);setError("");}));
       requestAnimationFrame(()=>{if(!disposed&&request()?.id===id)workspace.scrollTop=previous?.scroll||0;});
     }catch(error){if(sequence===openSequence)setError(String(error));}
     finally{if(sequence===openSequence)opening=undefined;}
@@ -221,7 +222,14 @@ export default function App(){
     const review=request();if(!review?.source.prUrl)return;
     try{await invoke("open_pr_in_browser",{id:review.id});}catch(error){setError(`Cannot open PR: ${String(error)}`);}
   }
-  function selectFile(file:string){jumpTo({path:file,side:request()?.files.find(item=>item.path===file)?.status==="D"?"old":"new",line:1});}
+  function selectFile(file:string){
+    batch(()=>{
+      setPath(file);setExpanded(all=>({...all,[expandKey(file)]:true}));
+      setJump(undefined);setAnchor(undefined);
+    });
+    const panel=workspace.querySelector<HTMLElement>(`.diff-layout[data-file-path="${CSS.escape(file)}"]`);
+    if(panel)revealFile(panel,workspace,file);
+  }
   function jumpTo(target:CommentAnchor,compose=false){
     const clean:CommentAnchor={path:target.path,side:target.side,line:target.line,...(target.endLine&&target.endLine>target.line?{endLine:target.endLine}:{})};
     batch(()=>{setPath(clean.path);setExpanded(all=>({...all,[expandKey(clean.path)]:true}));setJump(undefined);setAnchor(compose?clean:undefined);if(clean.side==="old")setMode("split");});
@@ -268,7 +276,7 @@ export default function App(){
     updateDraft(draft=>({...draft,comments:draft.comments.filter((_,position)=>position!==index),pending:Object.fromEntries(Object.entries(draft.pending).filter(([,item])=>item.editingIndex!==index).map(([key,item])=>[key,item.editingIndex!==undefined&&item.editingIndex>index?{...item,editingIndex:item.editingIndex-1}:item]))}));
   }
   function returnToInbox(message:string){
-    remember();autoOpen=false;resumeId=undefined;liveReviewId=undefined;openSequence++;opening=undefined;elements.clear();editorHandles.clear();setHandleRevision(value=>value+1);
+    remember();autoOpen=false;resumeId=undefined;liveReviewId=undefined;openSequence++;opening=undefined;editorHandles.clear();setHandleRevision(value=>value+1);
     batch(()=>{setRequest(undefined);setStored(null);setContext(null);setIdentities({});setPath("");setFilter("");setAnchor(undefined);setJump(undefined);setInboxVisible(true);setNotice(message);});
   }
   async function afterPublication(review:ReviewRequest,sequence:number){
@@ -448,7 +456,7 @@ export default function App(){
       <ChangeContext onOpenPR={openPRInBrowser} prUrl={review().source.prUrl} mode={mode()} onMode={setMode} hasGutter={useGutter()}/>
       <LinkedContext request={review()} locked={complete()||Boolean(activeAgent())||quizStarting()||Boolean(quiz())}/>
       <GutterLayout groups={reviewGroups()} handles={editorHandles} revision={handleRevision()} workspace={()=>workspace} wide={useGutter()} stackDepth={stackDepth()}/>
-      <For each={review().files}>{file=><FileDiffPanel beside={useGutter()} file={file} mode={mode()} readonly={complete()||operation()==="submit"||uploads()>0} readReady={Boolean(identities()[file.path])} reviewed={readPaths().has(file.path)} expanded={fileExpanded(file.path)} focus={jump()?.path===file.path?jump():undefined} groups={reviewGroups().filter(group=>group.path===file.path)} composer={!complete()&&anchor()?.path===file.path?currentDraft().pending[anchorKey(anchor()!)]:undefined} onBody={updateBody} onSave={saveComment} onDiscard={discardPending} onClose={()=>setAnchor(undefined)} onComment={compose} onJump={jumpTo} onState={setThreadState} onRemove={removeComment} onEdit={editComment} onHandle={handle=>{if(handle)editorHandles.set(file.path,handle);else editorHandles.delete(file.path);setHandleRevision(value=>value+1);}} onRead={read=>markRead(file.path,read)} onExpand={()=>setExpanded(all=>({...all,[expandKey(file.path)]:!fileExpanded(file.path)}))} onElement={element=>elements.set(file.path,element)}/>}</For>
+      <For each={orderedFiles()}>{file=><FileDiffPanel beside={useGutter()} file={file} mode={mode()} readonly={complete()||operation()==="submit"||uploads()>0} readReady={Boolean(identities()[file.path])} reviewed={readPaths().has(file.path)} expanded={fileExpanded(file.path)} focus={jump()?.path===file.path?jump():undefined} groups={reviewGroups().filter(group=>group.path===file.path)} composer={!complete()&&anchor()?.path===file.path?currentDraft().pending[anchorKey(anchor()!)]:undefined} onBody={updateBody} onSave={saveComment} onDiscard={discardPending} onClose={()=>setAnchor(undefined)} onComment={compose} onJump={jumpTo} onState={setThreadState} onRemove={removeComment} onEdit={editComment} onHandle={handle=>{if(handle)editorHandles.set(file.path,handle);else editorHandles.delete(file.path);setHandleRevision(value=>value+1);}} onRead={read=>markRead(file.path,read)} onExpand={()=>setExpanded(all=>({...all,[expandKey(file.path)]:!fileExpanded(file.path)}))}/>}</For>
     </>}</Show>
   </WorkspaceShell>;
 }
