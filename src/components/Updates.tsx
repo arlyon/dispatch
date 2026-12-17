@@ -29,7 +29,7 @@ export default function Updates(props: { blocked: boolean }) {
     onCleanup(() => { sequence++; clearInterval(timer); document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); });
   });
   return <Show when={status()?.format}><details class="update-control" ref={menu}>
-    <summary classList={{ "update-available": status()?.phase === "available" }}> {status()?.phase === "available" ? "Update available" : status()?.phase === "error" ? "Update failed" : "Updates"}</summary>
+    <summary classList={{ "update-available": status()?.phase === "available" }}> {status()?.phase === "available" ? "Update available" : "Updates"}</summary>
     <section class="update-options" aria-label="Application updates">
       <strong>Dispatch updates</strong>
       <p role="status">{error() || status()?.error || (status()?.phase === "checking" ? "Checking for updates…" : status()?.phase === "downloading" ? "Downloading and verifying the update…" : status()?.phase === "installing" ? "Installing update…" : status()?.version ? `Version ${status()!.version} is available.` : "You’re up to date.")}</p>
