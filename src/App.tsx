@@ -10,7 +10,6 @@ import TopBar from "./components/TopBar";
 import InboxPanel from "./components/InboxPanel";
 import ChatPanel from "./components/ChatPanel";
 import QuizPanel, { type QuizState } from "./components/QuizPanel";
-import LinkedContext from "./components/LinkedContext";
 import ChangeContext from "./components/ChangeContext";
 import FileDiffPanel from "./components/FileDiffPanel";
 import GutterLayout from "./components/GutterLayout";
@@ -324,8 +323,10 @@ export default function App(){
     try{
       const result=await invoke<ReviewResult>("archive_review",{id});
       refreshSequence++;
-      animateInbox(()=>setQueue(all=>all.map(item=>item.id===id?{...item,complete:true,skipped:result.status==="skipped"}:item)));
-      if(request()?.id===id){setStored(result);returnToInbox("Review archived as skipped. Unsubmitted notes are preserved in Archive.");}
+      animateInbox(()=>batch(()=>{
+        setQueue(all=>all.map(item=>item.id===id?{...item,complete:true,skipped:result.status==="skipped"}:item));
+        if(request()?.id===id){setStored(result);returnToInbox("Review archived as skipped. Unsubmitted notes are preserved in Archive.");}
+      }));
     }catch(error){setError(`Cannot archive review: ${String(error)}`);}finally{setOperation(undefined);}
   }
   async function submitOrClose(){
@@ -444,7 +445,7 @@ export default function App(){
     document.addEventListener("paste",pasteImage);
     onCleanup(()=>{disposed=true;openSequence++;clearInterval(timer);clearTimeout(checkpointTimer);observer.disconnect();document.removeEventListener("keydown",keyboard,true);document.removeEventListener("paste",pasteImage);stopClose?.();stopAgents?.();stopQuiz?.();stopCapture?.();for(const stop of desktopStops)stop();});
   });
-  return <WorkspaceShell inboxVisible={inboxVisible()} chatVisible={Boolean(quiz())||chatVisible()} onWorkspace={element=>workspace=element}
+  return <WorkspaceShell inboxVisible={inboxVisible()} chatVisible={Boolean(request())&&(Boolean(quiz())||chatVisible())} onWorkspace={element=>workspace=element}
     topbar={<TopBar updatesBlocked={Boolean(restoreFailed||hasFeedback()||busy()||githubOpening()||quiz()||quizStarting())} placement={placement()} onPlacement={setPlacement} canBeside={gutterRoom()} stackDepth={stackDepth()} onStackDepth={setStackDepth} wide={useGutter()} request={request()} inboxVisible={inboxVisible()} chatVisible={chatVisible()} complete={complete()} busy={busy()} submitting={operation()==="submit"} commentCount={comments().length} hasSummary={Boolean(summary().trim())} onInbox={()=>setInboxVisible(!inboxVisible())} onChat={()=>{if(!quiz())setChatVisible(!chatVisible());}} onSubmit={()=>void submit()}/>}
     inbox={<InboxPanel dispositions={dispositions()} dismissing={dismissing()} onDismiss={(url,action,id)=>void dismissPR(url,action,id)} onRestore={url=>void restorePR(url)} onTrash={id=>void trashReview(id)} github={github()} captures={captures()} onMotion={transition=>animateInbox=transition} cachedRequest={id=>snapshots.get(id)} sourceDisabled={Boolean(quiz())||quizStarting()} onSelectPR={url=>void openGithub(url)} reviews={queue()} request={request()} selectedId={request()?.id} activePath={path()} filter={filter()} agents={agents()} readReady={request()?.files.every(file=>Boolean(identities()[file.path]))||false} readPaths={readPaths()} findingCounts={findingCounts()} busy={busy()} onSelect={(id,file)=>void open(id).then(()=>{if(file&&request()?.id===id)selectFile(file);})} onSelectFile={selectFile} onFilter={setFilter} onReadFolder={markFilesRead} onRead={markRead} onRefresh={()=>void refresh()}/>}
     chat={<div class="quiz-panel-host"><div class="original-chat" classList={{"quiz-underneath":Boolean(quiz())}} inert={Boolean(quiz())}><ChatPanel skipped={stored()?.status==="skipped"} agentQuestion={currentDraft().agentQuestion||""} agentSending={agentSending()} onAgentQuestion={setAgentQuestion} onAskAgent={()=>void askAgent()} quizSummaries={quizSummaries().filter(summary=>summary.requestId===request()?.id&&summary.head===request()?.source.head)} onQuiz={()=>void startQuiz()} quizDisabled={busy()||quizStarting()} quizStarting={quizStarting()} attachments={attachmentLinks()} uploading={uploads()>0} groups={reviewGroups().filter(group=>group.messages.some(message=>message.author!=="Pi"))} onReply={reply} onState={setThreadState} stateCount={Object.keys(currentDraft().threadStates).length} context={context()} onStartReview={()=>{const review=request();if(review)void startAgent(review);}} request={request()} agent={activeAgent()} complete={complete()} submitting={operation()==="submit"} error={error()} comments={comments()} pending={complete()?[]:pending()} summary={summary()} dismissed={dismissedForReview()} unsent={complete()?currentDraft():undefined} onSummary={value=>updateDraft(draft=>({...draft,summary:value}))} onJump={jumpTo} onResume={pending=>jumpTo(pending,true)} onRemove={removeComment} onClose={()=>setChatVisible(false)}/></div><Show when={quiz()}>{state=><QuizPanel state={state()} onDone={quizDone} onJump={jumpTo}/>}</Show></div>}
@@ -453,8 +454,7 @@ export default function App(){
     <Show when={notice()}><p class="inbox-notice" role="status">{notice()}</p></Show>
     <Show when={error()}><div class="error-banner" role="alert"><span>{error()}</span><Show when={hasFeedback()}><button disabled={busy()} onClick={()=>{setDrafts({});setAnchor(undefined);setError("");}}>Discard all unsubmitted feedback</button></Show><button class="iconbtn" aria-label="Dismiss message" onClick={()=>setError("")}><Icon name="close"/></button></div></Show>
     <Show when={request()} fallback={<section class="empty-state"><Icon name="branch"/><h1>Your review inbox</h1><p>Open a change from Inbox.</p><p class="muted">Completed reviews stay readable in Archive.</p></section>}>{review=><>
-      <ChangeContext onOpenPR={openPRInBrowser} prUrl={review().source.prUrl} mode={mode()} onMode={setMode} hasGutter={useGutter()}/>
-      <LinkedContext request={review()} locked={complete()||Boolean(activeAgent())||quizStarting()||Boolean(quiz())}/>
+      <ChangeContext title={review().title} fileCount={review().files.length} complete={complete()} onOpenPR={openPRInBrowser} source={review().source} mode={mode()} onMode={setMode} hasGutter={useGutter()}/>
       <GutterLayout groups={reviewGroups()} handles={editorHandles} revision={handleRevision()} workspace={()=>workspace} wide={useGutter()} stackDepth={stackDepth()}/>
       <For each={orderedFiles()}>{file=><FileDiffPanel beside={useGutter()} file={file} mode={mode()} readonly={complete()||operation()==="submit"||uploads()>0} readReady={Boolean(identities()[file.path])} reviewed={readPaths().has(file.path)} expanded={fileExpanded(file.path)} focus={jump()?.path===file.path?jump():undefined} groups={reviewGroups().filter(group=>group.path===file.path)} composer={!complete()&&anchor()?.path===file.path?currentDraft().pending[anchorKey(anchor()!)]:undefined} onBody={updateBody} onSave={saveComment} onDiscard={discardPending} onClose={()=>setAnchor(undefined)} onComment={compose} onJump={jumpTo} onState={setThreadState} onRemove={removeComment} onEdit={editComment} onHandle={handle=>{if(handle)editorHandles.set(file.path,handle);else editorHandles.delete(file.path);setHandleRevision(value=>value+1);}} onRead={read=>markRead(file.path,read)} onExpand={()=>setExpanded(all=>({...all,[expandKey(file.path)]:!fileExpanded(file.path)}))}/>}</For>
     </>}</Show>

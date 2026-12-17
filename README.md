@@ -99,7 +99,7 @@ Required caller flow: **enqueue → register async wait → open the review → 
 
 Requests live in the user's local data directory under `dispatch/reviews/<UUID>/request.json`; explicit submission atomically publishes a separate `result.json` with `status: "complete"`. `DISPATCH_REVIEW_DIR` can select the shared queue directory for both processes; on Unix it must be private (0700). Rust validates the v1 shape, review identity, snapshot head and comment file/line boundaries. Completion cannot overwrite an earlier result. This initial slice does not yet publish JSON Schemas or support subsequent feedback rounds on the same request.
 
-**Archive review** immediately archives the snapshot and atomically returns `{ "version": 1, "requestId": "…", "status": "skipped" }` to a waiting agent, without a `feedback` field. Waiters exit successfully for either result; callers must inspect `status` and must never interpret `skipped` as approval. Unsubmitted notes remain in the desktop checkpoint and can be inspected in Archive. Existing results cannot be overwritten.
+Right-click an Inbox card (or focus it and press Shift+F10) for its actions. **Archive review** immediately archives the snapshot and atomically returns `{ "version": 1, "requestId": "…", "status": "skipped" }` to a waiting agent, without a `feedback` field. Waiters exit successfully for either result; callers must inspect `status` and must never interpret `skipped` as approval. Unsubmitted notes remain in the desktop checkpoint and can be inspected in Archive. Existing results cannot be overwritten.
 
 PR card actions also offer **Snooze for 1 hour / 1 day**, **Ignore this revision** (returns on a verified new head), and **Ignore this PR** (stays hidden across commits). Snoozed and Ignored lists provide Restore. These visibility rules persist locally under the private review queue, survive polling/restarts, and never mutate GitHub or submit feedback. Archiving suppresses the skipped revision from Remote until a different head is verified.
 
@@ -169,11 +169,11 @@ is:pr is:open -author:arlyon -review:approved -draft:true repo:InformaTSS/commer
 
 Assignment is unrestricted. Candidates are checked against their actual submitted reviews through read-only `GET repos/{owner}/{repo}/pulls/{number}/reviews`, paginated in chronological order, with four concurrent checks. An undismissed submitted review by `arlyon` excludes a PR; pending and dismissed reviews do not. A current approval by anyone excludes it; comments do not revoke approvals. This deliberately does not use `review:none`, which would omit work reviewed by others or returned after dismissal. A re-request alone does not override an undismissed review by `arlyon`. Only the specified InformaTSS repository is included, not its whole organisation. The displayed total counts eligible PRs after checking reviews; incomplete empty search responses retain prior results rather than claiming zero.
 
-Inbox uses one neutral card renderer. **Local** is the materialized working set, including caller-owned Git reviews and downloaded PRs; **Remote** is not yet materialized. A PR has one working card keyed by canonical URL, not a duplicate live/downloaded pair. Existing immutable history remains accessible in Archive. Local intake/pull order is oldest first; a newly chosen PR appends at the end, and refresh never moves it. Remote initially displays oldest creation first; newly discovered arrivals append and updates do not reshuffle. Any Remote card may be chosen.
+Inbox uses one neutral card renderer. **Local** holds active reviews, including caller-owned Git reviews and downloaded PRs. Selecting the current card again toggles its file list. Completed, skipped and superseded snapshots stay in **Archive**, even while selected. **Remote** offers uncaptured PRs and previously archived PRs with a verified new head. A PR has one working card keyed by canonical URL, not a duplicate live/downloaded pair. Existing immutable history remains accessible in Archive. Local intake/pull order is oldest first; a newly chosen PR appends at the end, and refresh never moves it. Remote initially displays oldest creation first; newly discovered arrivals append and updates do not reshuffle. Any Remote card may be chosen.
 
 Clicking a Remote card immediately moves that same DOM card into Local preparing while the current code and notes stay visible. Natural vertical preparation and affected card/divider travel start together (~300 ms, reduced-motion aware), using bounded before/after geometry—not per-frame JS reads or scrolling. Actual Rust metadata/base-resolution, Git clone/fetch/checkout and Git-file-read progress drives animated steps: completed operations check off and the current operation spins. No simulated stages, percentages or network timers. Interrupted layout animations retarget from their current visible position instead of snapping to the prior destination. Returned files replace preparation immediately and contract to their natural tree height, then the review opens automatically—no Ready/Open acknowledgement. Newer explicit navigation or quiz startup wins over a late capture. Different-review drafts are cached normally; changing the same PR's head with unsent notes is guarded, including notes typed during the capture. Earlier notes never migrate to newer code.
 
-Compact Remote source details retain count/status/query/last-success information. Discovery metadata never implies a new head. The Final summary footer names the exact local range or `owner/repo #number · short-head` receiving feedback; summaries are never rerouted. Search errors retain previous results; unknown is not zero. Pagination fetches actual items (100/page, up to GitHub's 1,000-result cap); incomplete/capped results are visibly partial. Source/order state is memory-only; immutable request metadata seeds Local order on restart. The refresh icon reads the local queue, not an extra GitHub search.
+The Remote heading shows the visible count and source status without displaying the search query. Discovery metadata never implies a new head. The feedback text box stays bound to the selected review; summaries are never rerouted. Search errors retain previous results; unknown is not zero. Pagination fetches actual items (100/page, up to GitHub's 1,000-result cap); incomplete/capped results are visibly partial. Source/order state is memory-only; immutable request metadata seeds Local order on restart. The refresh icon reads the local queue, not an extra GitHub search.
 
 Selecting a PR now creates a **real private Git checkout** beneath its Dispatch review directory. Rust resolves PR metadata and the merge base, clones the approved repository, fetches the exact captured commits, checks out the PR's named branch, and verifies HEAD and tracked files. The immutable diff is read from that Git repository—not fetched again as API blobs—and the native review agent's cwd is the checkout. The request is published only after checkout and review files succeed. A same-revision checkout can be reused; older file-only entries acquire a new checkout-backed review when their card is selected, without rewriting their original request or feedback. Existing drafts/quiz scope remain guarded. Each new captured head has an isolated directory, so refreshing never resets an older checkout or a user's working tree. Git uses the existing gh credential helper without saving tokens or changing global Git config; hooks, LFS smudging, dependency installation and recursive submodules are not run. Reviewer/Quiz remain opt-in. Nothing is pushed or published to GitHub.
 
@@ -219,13 +219,8 @@ This is a comparison against the mockup behavior notes and recorded requirements
 
 ## Pinned Linear / Confluence context
 
-Above the diff, expand **Linear / Confluence context**, paste one Linear issue URL and/or
-one Confluence Cloud canonical page URL, then **Fetch & attach context**. Submit
-both URLs together: each review accepts exactly one immutable batch. Nothing
-starts a model automatically. Attach before **Start review** or **Quiz me**;
-initialization permanently freezes context (including failed starts). App-owned
-auto-started reviews are already frozen; use a fresh caller-owned CLI snapshot
-to attach context first. Existing native sessions and completed reviews are read-only.
+The review UI does not display linked-context controls in the summary or Chat.
+Previously captured native attachments remain scoped to their immutable review.
 
 Configure only the desktop launch environment (no new sign-in or saved secrets):
 
@@ -248,8 +243,7 @@ and result, bound to review UUID and exact head. It records source URL, provider
 identifier, provider version/update timestamp, capture time and truncation.
 Each body is limited to 12,000 UTF-8 bytes and title to 512 bytes (at most 25,024
 captured content bytes per batch, in addition to the unchanged 96 KB source
-budget). The UI shows captured text literally, including Confluence storage
-markup; no remote HTML/Markdown/images execute or load. Reviewer initialization
+budget). The review UI does not render the captured text. Reviewer initialization
 and quiz grounding receive the same captured reference explicitly marked as
 untrusted data, not instructions or human feedback. A cross-process filesystem
 lock orders publication against native reviewer/quiz initialization and result
@@ -261,6 +255,6 @@ API references: [Linear GraphQL](https://linear.app/developers/graphql),
 Local fixture tests do not establish live provider auth or native GUI/model acceptance.
 
 Focused fixtures: `mise exec -- cargo test -p dispatch linked_context --lib` and
-`PLAYWRIGHT_MODULE=/existing/playwright mise exec -- node tests/linked-context.browser.cjs /path/to/own-source-request.json`
+`PLAYWRIGHT_MODULE=/existing/playwright mise exec -- node tests/card-navigation.browser.cjs /path/to/own-source-request.json`
 (use installed Chrome). Browser fixtures mock IPC; Rust uses a private loopback
 HTTP server only under tests, with production HTTPS endpoints unchanged.
