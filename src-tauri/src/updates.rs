@@ -1,4 +1,4 @@
-//! Tauri owns format selection and signatures. The resident owns
+//! Tauri owns format selection, signatures and installation. The resident owns
 //! checks/downloads; desktop's existing quit handshake protects unfinished work.
 use serde::{Deserialize, Serialize};
 use std::{
@@ -137,67 +137,10 @@ pub struct Prepared {
 }
 impl Prepared {
     pub fn install(self) -> Result<()> {
-        #[cfg(target_os = "linux")]
-        if matches!(bundle_type(), Some(BundleType::Rpm))
-            && std::path::Path::new("/usr/bin/dnf").exists()
-        {
-            // RPM 6 can reject a Tauri-signed local package under its raw rpm -U
-            // policy. Use DNF's local-package policy without overriding GPG checks.
-            self.update
-                .verify(&self.bytes)
-                .map_err(|_| "RPM signature verification failed; nothing installed.")?;
-            return install_rpm(
-                &self.bytes,
-                &self.update.version,
-                std::process::Command::new("/usr/bin/pkexec"),
-                std::process::Command::new("/usr/bin/rpm"),
-            );
-        }
         // install() verifies the signature and its version binding again.
         self.update.install(self.bytes).map_err(|_| "Update installation failed or authorization was cancelled. The existing review state is retained.".into())
     }
 }
-#[cfg(target_os = "linux")]
-fn install_rpm(
-    bytes: &[u8],
-    version: &str,
-    mut authorize: std::process::Command,
-    mut rpm: std::process::Command,
-) -> Result<()> {
-    let stage_error = "Could not stage the RPM. Check free space in /tmp and try again.";
-    use std::os::unix::fs::PermissionsExt;
-    let dir = tempfile::Builder::new()
-        .permissions(std::fs::Permissions::from_mode(0o700))
-        .tempdir_in("/tmp")
-        .map_err(|_| stage_error)?;
-    let package = dir.path().join("dispatch.rpm");
-    std::fs::write(&package, bytes).map_err(|_| stage_error)?;
-    let status = authorize
-        .args(["/usr/bin/dnf", "--assumeyes", "--disablerepo=*", "upgrade"])
-        .arg(&package)
-        .status()
-        .map_err(|_| "Could not start pkexec. Check that polkit is installed.")?;
-    match status.code() {
-        Some(0) => {}
-        Some(126) => return Err("Administrator approval cancelled. Check for updates to retry.".into()),
-        Some(127) => return Err("Could not authorize the update. Check your desktop authentication agent.".into()),
-        _ => return Err("DNF could not upgrade Dispatch. Check local RPM signing policy and package dependencies.".into()),
-    }
-    // DNF may exit successfully with nothing to do. Never restart on that basis.
-    let installed = rpm
-        .args(["-q", "--qf", "%{VERSION}", "dispatch"])
-        .output()
-        .map_err(
-            |_| "Could not run rpm to confirm the update. Check the installed Dispatch version.",
-        )?;
-    if !installed.status.success() || installed.stdout != version.as_bytes() {
-        return Err(format!(
-            "Could not confirm Dispatch {version} was installed. Check the installed RPM before restarting."
-        ));
-    }
-    Ok(())
-}
-
 pub fn candidate(app: &tauri::AppHandle) -> Result<Update> {
     let state = app.state::<Updates>();
     let mut entry = state.0.lock().expect("update state poisoned");
@@ -288,25 +231,6 @@ mod tests {
             "a new manifest must not replay a signed older artifact"
         );
     }
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn rpm_restart_requires_authorized_upgrade_and_confirmed_version() {
-        let shell = |script: &str| {
-            let mut cmd = std::process::Command::new("/bin/sh");
-            cmd.args(["-c", script, "test"]);
-            cmd
-        };
-        let upgrade = r#"test "$#" = 5 && test "$1 $2 $3 $4" = '/usr/bin/dnf --assumeyes --disablerepo=* upgrade' && test "$(cat "$5")" = payload"#;
-        let run = |install, query| install_rpm(b"payload", "0.1.7", shell(install), shell(query));
-        let current = "test \"$*\" = '-q --qf %{VERSION} dispatch' && printf 0.1.7";
-        run(upgrade, current).unwrap();
-        assert!(run(upgrade, "printf 0.1.6").is_err());
-        assert!(run(upgrade, "printf 0.1.7; exit 1").is_err());
-        assert!(run("exit 1", current).unwrap_err().contains("DNF"));
-        assert!(run("exit 126", current).unwrap_err().contains("cancelled"));
-        assert!(run("exit 127", current).unwrap_err().contains("authorize"));
-    }
-
     #[test]
     fn cancellation_is_not_installation() {
         let updates = Updates::default();
