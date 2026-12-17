@@ -28,7 +28,7 @@ export default function TopBar(props:{updatesBlocked:boolean;placement:CommentPl
         </div>
       </details></Show>
       <Show when={props.complete} fallback={<button class="primary-action" disabled={!props.request||props.busy} onClick={props.onSubmit} aria-keyshortcuts="Meta+S Control+S" title="⌘S / Ctrl-S: submit local feedback to the requesting agent; never publishes to GitHub">{props.submitting?"Submitting…":props.commentCount||props.hasSummary?`Submit feedback${props.commentCount?` · ${props.commentCount}`:""}`:"Finish review"}</button>}><span class="completed-pill"><Icon name="check"/>Review complete</span></Show>
-      <button class="iconbtn" aria-label="Toggle Chat" aria-expanded={props.chatVisible} onClick={props.onChat}><Icon name="right"/></button>
+      <Show when={props.request}><button class="iconbtn" aria-label="Toggle Chat" aria-expanded={props.chatVisible} onClick={props.onChat}><Icon name="right"/></button></Show>
     </div>
   </header>;
 }
