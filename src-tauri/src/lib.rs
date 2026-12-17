@@ -1,5 +1,6 @@
 mod agents;
 mod attachments;
+mod change_details;
 pub mod desktop;
 mod desktop_ipc;
 mod desktop_policy;
@@ -13,6 +14,7 @@ mod linked_context;
 mod quiz;
 mod quiz_stream;
 pub mod reviews;
+mod stacks;
 mod tools;
 #[cfg(any(target_os = "macos", test))]
 mod tray_indicator;
@@ -369,6 +371,12 @@ pub fn run() {
             read_attachment,
             list_reviews,
             open_review,
+            change_details::change_details,
+            change_details::review_freshness,
+            change_details::open_linear_issue,
+            stacks::review_stacks,
+            stacks::stack_view,
+            stacks::stack_comment,
             review_result,
             archive_review,
             review_context,

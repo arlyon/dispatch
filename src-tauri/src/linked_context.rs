@@ -266,6 +266,28 @@ pub fn read(root: &Path, request: &ReviewRequest) -> Result<Option<Attachment>> 
     }
     Ok(Some(value))
 }
+pub(crate) fn linear_issue(
+    root: &Path,
+    request: &ReviewRequest,
+) -> Result<Option<(String, String)>> {
+    let Some(attachment) = read(root, request)? else {
+        return Ok(None);
+    };
+    for source in attachment.sources {
+        if source.provider == "Linear"
+            && let Target::Linear { url, id } = target(&source.url, None)?
+            && id == source.source_id
+        {
+            let workspace = url
+                .path_segments()
+                .and_then(|mut parts| parts.next())
+                .ok_or("Missing Linear workspace")?;
+            return Ok(Some((id, workspace.to_owned())));
+        }
+    }
+    Ok(None)
+}
+
 pub fn state(root: &Path, id: &str) -> Result<State> {
     let request = reviews::read_request(root, id)?;
     let _lock = lock(root, &request)?;

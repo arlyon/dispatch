@@ -63,6 +63,8 @@ pub enum Side {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Comment {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
     pub path: String,
     pub side: Side,
     pub line: usize,
@@ -93,6 +95,8 @@ pub struct ReviewContext {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ThreadUpdate {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
     pub path: String,
     pub side: Side,
     pub line: usize,
@@ -174,7 +178,7 @@ fn directory(root: &Path, id: &str) -> Result<PathBuf> {
     Ok(root.join(id))
 }
 
-fn git(repo: &Path, args: &[&str]) -> Result<Vec<u8>> {
+pub(crate) fn git(repo: &Path, args: &[&str]) -> Result<Vec<u8>> {
     let output = Command::new("git")
         .arg("--no-pager")
         .arg("-C")
@@ -188,7 +192,7 @@ fn git(repo: &Path, args: &[&str]) -> Result<Vec<u8>> {
     }
     Ok(output.stdout)
 }
-fn revision(repo: &Path, name: &str) -> Result<String> {
+pub(crate) fn revision(repo: &Path, name: &str) -> Result<String> {
     let value = git(
         repo,
         &[
@@ -203,7 +207,7 @@ fn revision(repo: &Path, name: &str) -> Result<String> {
         .trim()
         .into())
 }
-fn blob(repo: &Path, sha: &str, path: &str) -> Result<Vec<u8>> {
+pub(crate) fn blob(repo: &Path, sha: &str, path: &str) -> Result<Vec<u8>> {
     git(repo, &["cat-file", "blob", &format!("{sha}:{path}")])
 }
 
@@ -251,68 +255,7 @@ pub fn enqueue_named(
     let repo = repo.canonicalize().map_err(|e| e.to_string())?;
     let base_sha = revision(&repo, base)?;
     let head_sha = revision(&repo, head)?;
-    let changed = git(
-        &repo,
-        &[
-            "diff",
-            "--name-status",
-            "-z",
-            "--no-renames",
-            &base_sha,
-            &head_sha,
-            "--",
-        ],
-    )?;
-    let fields: Vec<_> = changed
-        .split(|b| *b == 0)
-        .filter(|f| !f.is_empty())
-        .collect();
-    if fields.len() % 2 != 0 {
-        return Err("Unexpected git name/status output".into());
-    }
-    let mut files = Vec::new();
-    for entry in fields.chunks_exact(2) {
-        let status = String::from_utf8(entry[0].to_vec()).map_err(|e| e.to_string())?;
-        let path = String::from_utf8(entry[1].to_vec())
-            .map_err(|_| "Non-UTF-8 paths are not supported yet")?;
-        let before = if status == "A" {
-            Ok(Vec::new())
-        } else {
-            blob(&repo, &base_sha, &path)
-        };
-        let after = if status == "D" {
-            Ok(Vec::new())
-        } else {
-            blob(&repo, &head_sha, &path)
-        };
-        let (before, after, unavailable) = match (before, after) {
-            (Ok(before), Ok(after)) if before.len() + after.len() <= 2_000_000 => {
-                match (String::from_utf8(before), String::from_utf8(after)) {
-                    (Ok(before), Ok(after)) if !before.contains('\0') && !after.contains('\0') => {
-                        (before, after, None)
-                    }
-                    _ => (String::new(), String::new(), Some("Binary file".into())),
-                }
-            }
-            (Ok(_), Ok(_)) => (
-                String::new(),
-                String::new(),
-                Some("File exceeds the preview limit".into()),
-            ),
-            _ => (
-                String::new(),
-                String::new(),
-                Some("Non-blob entry (for example, a submodule)".into()),
-            ),
-        };
-        files.push(ReviewFile {
-            path,
-            status,
-            before,
-            after,
-            unavailable,
-        });
-    }
+    let files = range_files(&repo, &base_sha, &head_sha)?;
     if files.is_empty() {
         return Err("There are no changes in this range".into());
     }
@@ -347,6 +290,72 @@ pub fn enqueue_named(
     }
     publish(&dir.join("request.json"), &request)?;
     Ok(request)
+}
+
+pub(crate) fn range_files(repo: &Path, base_sha: &str, head_sha: &str) -> Result<Vec<ReviewFile>> {
+    let changed = git(
+        repo,
+        &[
+            "diff",
+            "--name-status",
+            "-z",
+            "--no-renames",
+            base_sha,
+            head_sha,
+            "--",
+        ],
+    )?;
+    let fields: Vec<_> = changed
+        .split(|b| *b == 0)
+        .filter(|f| !f.is_empty())
+        .collect();
+    if fields.len() % 2 != 0 {
+        return Err("Unexpected git name/status output".into());
+    }
+    let mut files = Vec::new();
+    for entry in fields.chunks_exact(2) {
+        let status = String::from_utf8(entry[0].to_vec()).map_err(|e| e.to_string())?;
+        let path = String::from_utf8(entry[1].to_vec())
+            .map_err(|_| "Non-UTF-8 paths are not supported yet")?;
+        let before = if status == "A" {
+            Ok(Vec::new())
+        } else {
+            blob(repo, base_sha, &path)
+        };
+        let after = if status == "D" {
+            Ok(Vec::new())
+        } else {
+            blob(repo, head_sha, &path)
+        };
+        let (before, after, unavailable) = match (before, after) {
+            (Ok(before), Ok(after)) if before.len() + after.len() <= 2_000_000 => {
+                match (String::from_utf8(before), String::from_utf8(after)) {
+                    (Ok(before), Ok(after)) if !before.contains('\0') && !after.contains('\0') => {
+                        (before, after, None)
+                    }
+                    _ => (String::new(), String::new(), Some("Binary file".into())),
+                }
+            }
+            (Ok(_), Ok(_)) => (
+                String::new(),
+                String::new(),
+                Some("File exceeds the preview limit".into()),
+            ),
+            _ => (
+                String::new(),
+                String::new(),
+                Some("Non-blob entry (for example, a submodule)".into()),
+            ),
+        };
+        files.push(ReviewFile {
+            path,
+            status,
+            before,
+            after,
+            unavailable,
+        });
+    }
+    Ok(files)
 }
 
 /// Publish a remote snapshot only after all immutable API reads succeed. The native
@@ -505,6 +514,19 @@ pub fn submit(root: &Path, id: &str, feedback: Feedback) -> Result<ReviewResult>
         return Err("Feedback does not match this immutable revision".into());
     }
     for comment in &feedback.comments {
+        if let Some(commit) = &comment.commit {
+            if comment.body.trim().is_empty() {
+                return Err("Empty historical comment".into());
+            }
+            crate::stacks::validate_historical(
+                &request,
+                commit,
+                &comment.path,
+                comment.line,
+                comment.end_line,
+            )?;
+            continue;
+        }
         let file = request
             .files
             .iter()
@@ -524,6 +546,16 @@ pub fn submit(root: &Path, id: &str, feedback: Feedback) -> Result<ReviewResult>
         }
     }
     for update in &feedback.thread_states {
+        if let Some(commit) = &update.commit {
+            crate::stacks::validate_historical(
+                &request,
+                commit,
+                &update.path,
+                update.line,
+                update.end_line,
+            )?;
+            continue;
+        }
         let file = request
             .files
             .iter()
@@ -628,6 +660,9 @@ fn validate_context(context: &ReviewContext, request: &ReviewRequest) -> Result<
         return Err("Review context exceeds 256 KiB".into());
     }
     for comment in &context.comments {
+        if comment.commit.is_some() {
+            return Err("Context must reference the captured snapshot".into());
+        }
         let file = request
             .files
             .iter()
@@ -654,29 +689,35 @@ pub fn file_identities(
     root: &Path,
     id: &str,
 ) -> Result<std::collections::BTreeMap<String, String>> {
-    use sha2::{Digest, Sha256};
     let request = read_request(root, id)?;
-    let repo = if let Some(url) = &request.source.pr_url {
+    Ok(patch_identities(&request.source, &request.files))
+}
+
+pub(crate) fn patch_identities(
+    source: &Source,
+    files: &[ReviewFile],
+) -> std::collections::BTreeMap<String, String> {
+    use sha2::{Digest, Sha256};
+    let repo = if let Some(url) = &source.pr_url {
         url.as_bytes().to_vec()
     } else {
         git(
-            &request.source.repo,
+            &source.repo,
             &["rev-parse", "--path-format=absolute", "--git-common-dir"],
         )
-        .unwrap_or_else(|_| request.source.repo.to_string_lossy().as_bytes().to_vec())
+        .unwrap_or_else(|_| source.repo.to_string_lossy().as_bytes().to_vec())
     };
     let valid_sha = |value: &str| {
         matches!(value.len(), 40 | 64) && value.bytes().all(|c| c.is_ascii_hexdigit())
     };
     let mut identities = std::collections::BTreeMap::new();
-    for file in &request.files {
-        let patch = if request.source.pr_url.is_none()
-            && valid_sha(&request.source.base)
-            && valid_sha(&request.source.head)
+    for file in files {
+        let patch = if source.pr_url.is_none() && valid_sha(&source.base) && valid_sha(&source.head)
         {
             git(
-                &request.source.repo,
+                &source.repo,
                 &[
+                    "--literal-pathspecs",
                     "diff",
                     "--no-ext-diff",
                     "--no-textconv",
@@ -688,8 +729,8 @@ pub fn file_identities(
                     } else {
                         "--patch"
                     },
-                    &request.source.base,
-                    &request.source.head,
+                    &source.base,
+                    &source.head,
                     "--",
                     &file.path,
                 ],
@@ -705,7 +746,7 @@ pub fn file_identities(
                 file.before,
                 file.after,
                 if file.unavailable.is_some() || file.before == file.after {
-                    Some((&request.source.base, &request.source.head))
+                    Some((&source.base, &source.head))
                 } else {
                     None
                 }
@@ -731,7 +772,7 @@ pub fn file_identities(
         );
         identities.insert(file.path.clone(), format!("{:x}", hash.finalize()));
     }
-    Ok(identities)
+    identities
 }
 
 #[cfg(test)]
@@ -902,6 +943,7 @@ mod tests {
         let mut prefill = ReviewContext {
             guide: "What works and what to test".into(),
             comments: vec![Comment {
+                commit: None,
                 path: "file.rs".into(),
                 side: Side::New,
                 line: 1,
@@ -938,6 +980,7 @@ mod tests {
         assert!(submit(root.path(), &id, feedback.clone()).is_err());
         feedback.head = request.source.head.clone();
         feedback.comments.push(Comment {
+            commit: None,
             path: "other.rs".into(),
             side: Side::New,
             line: 1,
@@ -955,6 +998,7 @@ mod tests {
         assert!(submit(root.path(), &id, feedback.clone()).is_err());
         feedback.comments[0].end_line = Some(2);
         feedback.thread_states.push(ThreadUpdate {
+            commit: None,
             path: "file.rs".into(),
             side: Side::New,
             line: 99,

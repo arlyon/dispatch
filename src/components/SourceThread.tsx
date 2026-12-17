@@ -6,10 +6,10 @@ import ThreadHeading from "./ThreadHeading";
 import Icon from "./Icon";
 export type Thread = CommentAnchor & { id:string; author:"Pi"|"You"|"Agent"; title?:string; severity?:string; body:string; index:number };
 export type CommentThread = CommentAnchor & { id:string; messages:Thread[]; state:ThreadStatus };
-export const threadKey=(anchor:CommentAnchor)=>JSON.stringify([anchor.path,anchor.side,anchor.line]);
+export const threadKey=(anchor:CommentAnchor)=>JSON.stringify([anchor.path,anchor.side,anchor.line,...(anchor.commit?[anchor.commit]:[])]);
 export function groupComments(messages:Thread[], states:Record<string,ThreadStatus>):CommentThread[] {
   const groups=new Map<string,CommentThread>();
-  for(const message of messages){const id=threadKey(message);let group=groups.get(id);if(!group){group={id,path:message.path,side:message.side,line:message.line,endLine:message.endLine,messages:[],state:states[id]||"open"};groups.set(id,group);}group.endLine=Math.max(group.endLine||group.line,message.endLine||message.line);group.messages.push(message);}
+  for(const message of messages){const id=threadKey(message);let group=groups.get(id);if(!group){group={id,commit:message.commit,path:message.path,side:message.side,line:message.line,endLine:message.endLine,messages:[],state:states[id]||"open"};groups.set(id,group);}group.endLine=Math.max(group.endLine||group.line,message.endLine||message.line);group.messages.push(message);}
   return [...groups.values()];
 }
 export default function SourceThread(props:{
